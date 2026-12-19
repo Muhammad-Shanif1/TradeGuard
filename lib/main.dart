@@ -49,8 +49,40 @@ class MyApp extends StatelessWidget {
   }
 }
 
-class InitializationErrorScreen extends StatelessWidget {
+class InitializationErrorScreen extends StatefulWidget {
   const InitializationErrorScreen({super.key});
+
+  @override
+  State<InitializationErrorScreen> createState() => _InitializationErrorScreenState();
+}
+
+class _InitializationErrorScreenState extends State<InitializationErrorScreen> {
+  bool _isRetrying = false;
+
+  Future<void> _retryInitialization() async {
+    setState(() => _isRetrying = true);
+    try {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+      if (mounted) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (context) => const SplashScreen()),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Retry failed: $e'),
+            backgroundColor: C.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isRetrying = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,16 +101,25 @@ class InitializationErrorScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Could not connect to Firebase services. Please check your internet connection and restart the app.',
+                'Could not connect to Firebase services. Please check your internet connection and tap retry.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: C.sub),
               ),
               const SizedBox(height: 24),
               ElevatedButton(
-                onPressed: () {
-                  // Restart logic or simple retry
-                },
-                child: const Text('Retry'),
+                onPressed: _isRetrying ? null : _retryInitialization,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: C.gold,
+                  foregroundColor: Colors.black,
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                ),
+                child: _isRetrying
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                      )
+                    : const Text('Retry', style: TextStyle(fontWeight: FontWeight.bold)),
               ),
             ],
           ),
@@ -88,11 +129,31 @@ class InitializationErrorScreen extends StatelessWidget {
   }
 }
 
-class AuthWrapper extends StatelessWidget {
+class AuthWrapper extends StatefulWidget {
   const AuthWrapper({super.key});
+
+  static void enterGuestMode(BuildContext context) {
+    _AuthWrapperState? state = context.findAncestorStateOfType<_AuthWrapperState>();
+    state?.enableGuestMode();
+  }
+
+  @override
+  State<AuthWrapper> createState() => _AuthWrapperState();
+}
+
+class _AuthWrapperState extends State<AuthWrapper> {
+  bool _isGuestMode = false;
+
+  void enableGuestMode() {
+    setState(() => _isGuestMode = true);
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_isGuestMode) {
+      return const TradingRulebookScreen();
+    }
+
     return StreamBuilder<User?>(
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {

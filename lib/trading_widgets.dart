@@ -257,8 +257,8 @@ class TradeCalendar extends StatelessWidget {
       final pnl = dailyPnl[DateTime(date.year, date.month, date.day)] ?? 0.0;
       
       Color color = C.deep;
-      if (pnl > 0) color = C.green.withOpacity(0.2);
-      if (pnl < 0) color = C.red.withOpacity(0.2);
+      if (pnl > 0) color = C.green.withValues(alpha: 0.2);
+      if (pnl < 0) color = C.red.withValues(alpha: 0.2);
 
       dayWidgets.add(
         Container(
@@ -266,7 +266,7 @@ class TradeCalendar extends StatelessWidget {
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(4),
-            border: Border.all(color: pnl != 0 ? (pnl > 0 ? C.green : C.red).withOpacity(0.5) : C.border, width: 0.5),
+            border: Border.all(color: pnl != 0 ? (pnl > 0 ? C.green : C.red).withValues(alpha: 0.5) : C.border, width: 0.5),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -309,7 +309,7 @@ class ChartPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (data.length < 2) return;
+    if (data.isEmpty) return;
 
     final paint = Paint()
       ..color = C.gold
@@ -319,16 +319,16 @@ class ChartPainter extends CustomPainter {
       ..strokeJoin = StrokeJoin.round;
 
     final fillPaint = Paint()
-      ..color = C.gold.withOpacity(0.06)
+      ..color = C.gold.withValues(alpha: 0.06)
       ..style = PaintingStyle.fill;
 
     final targetPaint = Paint()
-      ..color = C.green.withOpacity(0.6)
+      ..color = C.green.withValues(alpha: 0.6)
       ..strokeWidth = 1
       ..style = PaintingStyle.stroke;
 
     final breachPaint = Paint()
-      ..color = C.red.withOpacity(0.6)
+      ..color = C.red.withValues(alpha: 0.6)
       ..strokeWidth = 1
       ..style = PaintingStyle.stroke;
 
@@ -344,12 +344,16 @@ class ChartPainter extends CustomPainter {
     final scale = range == 0 ? 1.0 : chartHeight / range;
 
     double getY(double val) => size.height - padding - (val - minVal) * scale;
-    double getX(int index) => (index / (data.length - 1)) * size.width;
+    double getX(int index) => data.length <= 1 ? 0 : (index / (data.length - 1)) * size.width;
 
     final path = Path();
     path.moveTo(getX(0), getY(data[0]));
-    for (int i = 1; i < data.length; i++) {
-      path.lineTo(getX(i), getY(data[i]));
+    if (data.length == 1) {
+      path.lineTo(size.width, getY(data[0]));
+    } else {
+      for (int i = 1; i < data.length; i++) {
+        path.lineTo(getX(i), getY(data[i]));
+      }
     }
 
     // Draw lines for target and breach

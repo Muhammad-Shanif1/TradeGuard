@@ -10,6 +10,9 @@ class Trade {
   final String? emotion;
   final String? notes;
   final String? lots;
+  final String? lossReason;
+  final String? session;
+  final double? entryPrice;
   final bool isAdjustment;
 
   Trade({
@@ -22,6 +25,9 @@ class Trade {
     this.emotion,
     this.notes,
     this.lots,
+    this.lossReason,
+    this.session,
+    this.entryPrice,
     this.isAdjustment = false,
   });
 
@@ -36,6 +42,9 @@ class Trade {
       'emotion': emotion,
       'notes': notes,
       'lots': lots,
+      'lossReason': lossReason,
+      'session': session,
+      'entryPrice': entryPrice,
       'isAdjustment': isAdjustment,
     };
   }
@@ -53,6 +62,9 @@ class Trade {
       emotion: map['emotion']?.toString(),
       notes: map['notes']?.toString(),
       lots: map['lots']?.toString(),
+      lossReason: map['lossReason']?.toString(),
+      session: map['session']?.toString(),
+      entryPrice: (map['entryPrice'] is num) ? (map['entryPrice'] as num).toDouble() : null,
       isAdjustment: map['isAdjustment'] == true,
     );
   }

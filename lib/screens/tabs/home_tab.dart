@@ -10,7 +10,19 @@ class HomeTab extends StatefulWidget {
   final double currentBalance;
   final List<Trade> trades;
   final bool isKillSwitchActive;
-  final Function(double, {String? dir, String? setup, String? emo, String? notes, String? lots, bool isAdj}) onAddTrade;
+  final bool isCoolingOffActive;
+  final Duration coolingOffRemaining;
+  final Function(
+    double, {
+    String? dir,
+    String? setup,
+    String? emo,
+    String? notes,
+    String? lots,
+    String? lossReason,
+    double? entryPrice,
+    bool isAdj,
+  }) onAddTrade;
 
   const HomeTab({
     super.key,
@@ -19,6 +31,8 @@ class HomeTab extends StatefulWidget {
     required this.currentBalance,
     required this.trades,
     required this.isKillSwitchActive,
+    required this.isCoolingOffActive,
+    required this.coolingOffRemaining,
     required this.onAddTrade,
   });
 
@@ -95,17 +109,102 @@ class _HomeTabState extends State<HomeTab> {
     return weeklyNet < 0 ? weeklyNet.abs() : 0.0;
   }
 
+  String _formatDuration(Duration d) {
+    String twoDigits(int n) => n.toString().padLeft(2, "0");
+    return "${twoDigits(d.inMinutes.remainder(60))}:${twoDigits(d.inSeconds.remainder(60))}";
+  }
+
   @override
   Widget build(BuildContext context) {
     final stats = _computeStats();
     final todayRem = math.max(0.0, widget.limits.profitTarget - stats['todayPnl']);
     final equityData = [widget.account.initialBalance, ...widget.trades.reversed.map((t) => t.balance)];
+    final activeSession = TradingContent.getSessionForTime(DateTime.now());
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // 🌐 Real-Time Market Session Banner
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: C.blue.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: C.blue.withValues(alpha: 0.3)),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.public, color: C.blue, size: 14),
+                    const SizedBox(width: 6),
+                    Text(
+                      'ACTIVE SESSION: ${activeSession.toUpperCase()}',
+                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: C.blue, letterSpacing: 0.8),
+                    ),
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(color: C.blue, borderRadius: BorderRadius.circular(10)),
+                  child: const Text('LIVE', style: TextStyle(fontSize: 8, fontWeight: FontWeight.bold, color: Colors.white)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+
+          // 🚨 High Impact News Radar Banner
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: C.gold.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: C.gold.withValues(alpha: 0.3)),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: C.gold, size: 16),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'NEWS RADAR: Monitor USD Releases (CPI/NFP) · Watch Spread Expansion',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: C.gold),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+
+          // ⏱️ Pre-Trade Cooling Off Timer Banner
+          if (widget.isCoolingOffActive) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: C.purple.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: C.purple.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.timer_outlined, color: C.purple, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'COOLING OFF ACTIVE: ${_formatDuration(widget.coolingOffRemaining)} remaining\nPause before re-entry to prevent impulse trading.',
+                      style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: C.purple, height: 1.3),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+
           TradingCard(
             padding: EdgeInsets.zero,
             child: Row(
@@ -159,7 +258,7 @@ class _HomeTabState extends State<HomeTab> {
           ),
           const SizedBox(height: 10),
           TradingCard(
-            borderColor: C.gold.withOpacity(0.3),
+            borderColor: C.gold.withValues(alpha: 0.3),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -198,10 +297,21 @@ class _HomeTabState extends State<HomeTab> {
                     const SizedBox(width: 7),
                     ElevatedButton(
                       onPressed: widget.isKillSwitchActive ? null : () {
-                        final val = double.tryParse(_pnlController.text);
+                        final val = double.tryParse(_pnlController.text.trim());
                         if (val != null) {
                           widget.onAddTrade(val);
                           _pnlController.clear();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('${val >= 0 ? "+" : ""}\$$val logged!'), duration: const Duration(seconds: 1)),
+                          );
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Please enter a valid numeric P&L amount (e.g. 25 or -18)'),
+                              backgroundColor: C.red,
+                              duration: Duration(seconds: 2),
+                            ),
+                          );
                         }
                       },
                       style: ElevatedButton.styleFrom(backgroundColor: C.gold, foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
@@ -284,7 +394,7 @@ class _HomeTabState extends State<HomeTab> {
         child: LinearProgressIndicator(
           value: segmentProgress,
           backgroundColor: C.border,
-          valueColor: AlwaysStoppedAnimation(color.withOpacity(segmentProgress > 0 ? 1.0 : 0.3)),
+          valueColor: AlwaysStoppedAnimation(color.withValues(alpha: segmentProgress > 0 ? 1.0 : 0.3)),
           minHeight: 6,
         ),
       ),
@@ -302,7 +412,7 @@ class _HomeTabState extends State<HomeTab> {
         opacity: active ? 1.0 : 0.4,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 15),
-          decoration: BoxDecoration(color: color.withOpacity(0.15), border: Border.all(color: color.withOpacity(0.4)), borderRadius: BorderRadius.circular(10)),
+          decoration: BoxDecoration(color: color.withValues(alpha: 0.15), border: Border.all(color: color.withValues(alpha: 0.4)), borderRadius: BorderRadius.circular(10)),
           alignment: Alignment.center,
           child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 15)),
         ),
@@ -321,7 +431,7 @@ class _HomeTabState extends State<HomeTab> {
         opacity: active ? 1.0 : 0.4,
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 9),
-          decoration: BoxDecoration(color: C.deep, border: Border.all(color: color.withOpacity(0.3)), borderRadius: BorderRadius.circular(9)),
+          decoration: BoxDecoration(color: C.deep, border: Border.all(color: color.withValues(alpha: 0.3)), borderRadius: BorderRadius.circular(9)),
           alignment: Alignment.center,
           child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 11)),
         ),
@@ -361,9 +471,12 @@ class _HomeTabState extends State<HomeTab> {
           const SizedBox(height: 5),
           Wrap(
             spacing: 5,
+            runSpacing: 4,
             children: [
               if (t.direction != null) _buildBadge(t.direction!, t.direction == 'BUY' ? C.green : C.red),
               if (t.setup != null) _buildBadge(t.setup!, C.blue),
+              if (t.session != null) _buildBadge(t.session!, C.purple),
+              if (t.lossReason != null) _buildBadge(t.lossReason!, C.red),
               if (t.emotion != null) Text(TradingContent.emotions.firstWhere((e) => e['id'] == t.emotion, orElse: () => {'icon': ''})['icon'] ?? '', style: const TextStyle(fontSize: 13)),
               if (t.isAdjustment) _buildBadge('ADJ', C.purple),
             ],
@@ -381,7 +494,7 @@ class _HomeTabState extends State<HomeTab> {
   Widget _buildBadge(String text, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(color: color.withOpacity(0.15), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
       child: Text(text, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: color, letterSpacing: 0.5)),
     );
   }

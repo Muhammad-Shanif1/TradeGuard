@@ -30,6 +30,24 @@ class C {
 
 class TradingContent {
   static const List<String> setupTypes = ['S/R', 'Breakout', 'Trend', 'Reversal', 'Range', 'Other'];
+  static const List<String> lossReasons = [
+    'Moved Stop Loss',
+    'Chased Breakout (FOMO)',
+    'Slippage / News',
+    'Valid Setup (Good Loss)',
+    'Over-leveraged',
+    'No Setup / Impulse',
+  ];
+  static const List<String> sessions = ['Asian', 'London', 'London/NY Overlap', 'New York'];
+
+  static String getSessionForTime(DateTime time) {
+    final utcHour = time.toUtc().hour;
+    if (utcHour >= 13 && utcHour < 16) return 'London/NY Overlap';
+    if (utcHour >= 7 && utcHour < 13) return 'London';
+    if (utcHour >= 16 && utcHour < 22) return 'New York';
+    return 'Asian';
+  }
+
   static const List<Map<String, String>> emotions = [
     {'id': 'calm', 'label': 'Calm', 'icon': '😌'},
     {'id': 'neutral', 'label': 'Neutral', 'icon': '😐'},

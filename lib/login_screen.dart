@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'trading_constants.dart';
 import 'trading_widgets.dart';
+import 'main.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -13,31 +15,57 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   bool _isLoading = false;
+  bool _isGuestLoading = false;
 
   Future<void> _signInWithGoogle() async {
     setState(() => _isLoading = true);
     try {
-      final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
-      if (googleUser == null) {
-        setState(() => _isLoading = false);
-        return;
+      if (kIsWeb) {
+        GoogleAuthProvider googleProvider = GoogleAuthProvider();
+        googleProvider.addScope('email');
+        googleProvider.addScope('profile');
+        await FirebaseAuth.instance.signInWithPopup(googleProvider);
+      } else {
+        final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
+        if (googleUser == null) {
+          setState(() => _isLoading = false);
+          return;
+        }
+
+        final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+        final AuthCredential credential = GoogleAuthProvider.credential(
+          accessToken: googleAuth.accessToken,
+          idToken: googleAuth.idToken,
+        );
+
+        await FirebaseAuth.instance.signInWithCredential(credential);
       }
-
-      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
-      final AuthCredential credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
-        idToken: googleAuth.idToken,
-      );
-
-      await FirebaseAuth.instance.signInWithCredential(credential);
     } catch (e) {
       if (mounted) {
+        String msg = e.toString();
+        if (msg.contains('popup-closed-by-user')) {
+          msg = 'Sign-in popup was closed.';
+        }
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Login failed: $e'), backgroundColor: C.red),
+          SnackBar(content: Text('Login failed: $msg'), backgroundColor: C.red),
         );
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _signInAsGuest() async {
+    setState(() => _isGuestLoading = true);
+    try {
+      await FirebaseAuth.instance.signInAnonymously();
+    } catch (e) {
+      // Fallback directly to Guest Mode if Firebase Anonymous Auth is disabled in Firebase Console
+      if (mounted) {
+        AuthWrapper.enterGuestMode(context);
+      }
+    } finally {
+      if (mounted) setState(() => _isGuestLoading = false);
     }
   }
 
@@ -74,6 +102,8 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 48),
               _buildGoogleButton(context),
+              const SizedBox(height: 12),
+              _buildGuestButton(context),
               const SizedBox(height: 24),
               const Center(
                 child: Text(
@@ -99,7 +129,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _buildGoogleButton(BuildContext context) {
     return InkWell(
-      onTap: _isLoading ? null : _signInWithGoogle,
+      onTap: (_isLoading || _isGuestLoading) ? null : _signInWithGoogle,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         height: 56,
@@ -125,6 +155,44 @@ class _LoginScreenState extends State<LoginScreen> {
                 style: TextStyle(
                   color: C.text,
                   fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGuestButton(BuildContext context) {
+    return InkWell(
+      onTap: (_isLoading || _isGuestLoading) ? null : _signInAsGuest,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        height: 50,
+        decoration: BoxDecoration(
+          color: C.deep,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: C.border),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (_isGuestLoading)
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2, color: C.sub),
+              )
+            else ...[
+              const Icon(Icons.person_outline, color: C.sub, size: 18),
+              const SizedBox(width: 8),
+              const Text(
+                'Continue as Guest',
+                style: TextStyle(
+                  color: C.sub,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
               ),

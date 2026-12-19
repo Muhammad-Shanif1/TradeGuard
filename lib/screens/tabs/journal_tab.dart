@@ -6,7 +6,17 @@ import '../../trading_widgets.dart';
 class JournalTab extends StatefulWidget {
   final List<Trade> trades;
   final bool isKillSwitchActive;
-  final Function(double, {String? dir, String? setup, String? emo, String? notes, String? lots, bool isAdj}) onAddTrade;
+  final Function(
+    double, {
+    String? dir,
+    String? setup,
+    String? emo,
+    String? notes,
+    String? lots,
+    String? lossReason,
+    double? entryPrice,
+    bool isAdj,
+  }) onAddTrade;
   final Function(String) onDeleteTrade;
 
   const JournalTab({
@@ -29,6 +39,7 @@ class _JournalTabState extends State<JournalTab> {
   String? _selectedDir;
   String? _selectedSetup;
   String? _selectedEmo;
+  String? _selectedLossReason;
   String _journalFilter = 'all';
 
   @override
@@ -54,7 +65,7 @@ class _JournalTabState extends State<JournalTab> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TradingCard(
-            borderColor: C.gold.withOpacity(0.3),
+            borderColor: C.gold.withValues(alpha: 0.3),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -111,25 +122,59 @@ class _JournalTabState extends State<JournalTab> {
                   activeBgColor: C.blue2,
                 ),
                 const SizedBox(height: 10),
+                const TradingLabel('PRIMARY LOSS CAUSE (IF LOSS)', fontSize: 8, color: C.red),
+                const SizedBox(height: 6),
+                PillSelector(options: TradingContent.lossReasons, selected: _selectedLossReason, onSelected: (val) => setState(() => _selectedLossReason = _selectedLossReason == val ? null : val)),
+                const SizedBox(height: 10),
                 const TradingLabel('NOTES (OPTIONAL)', fontSize: 8),
                 const SizedBox(height: 5),
                 TextField(controller: _journalNotesController, maxLines: 2, decoration: _inputDeco('Setup description...')),
                 const SizedBox(height: 12),
                 ElevatedButton(
                   onPressed: widget.isKillSwitchActive ? null : () {
-                    final pnl = double.tryParse(_journalPnlController.text);
-                    if (pnl != null) {
-                      widget.onAddTrade(pnl, dir: _selectedDir, setup: _selectedSetup, emo: _selectedEmo, notes: _journalNotesController.text, lots: _journalLotsController.text);
-                      _journalPnlController.clear();
-                      _journalLotsController.clear();
-                      _journalNotesController.clear();
-                      setState(() {
-                        _selectedDir = null;
-                        _selectedSetup = null;
-                        _selectedEmo = null;
-                      });
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Trade logged!'), duration: Duration(seconds: 1)));
+                    final pnl = double.tryParse(_journalPnlController.text.trim());
+                    if (pnl == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Please enter a valid P&L amount before logging'),
+                          backgroundColor: C.red,
+                        ),
+                      );
+                      return;
                     }
+
+                    final lotText = _journalLotsController.text.trim();
+                    if (lotText.isNotEmpty && double.tryParse(lotText) == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Please enter a valid numeric lot size (e.g. 0.01)'),
+                          backgroundColor: C.red,
+                        ),
+                      );
+                      return;
+                    }
+
+                    widget.onAddTrade(
+                      pnl,
+                      dir: _selectedDir,
+                      setup: _selectedSetup,
+                      emo: _selectedEmo,
+                      notes: _journalNotesController.text.trim(),
+                      lots: lotText.isNotEmpty ? lotText : null,
+                      lossReason: pnl < 0 ? _selectedLossReason : null,
+                    );
+                    _journalPnlController.clear();
+                    _journalLotsController.clear();
+                    _journalNotesController.clear();
+                    setState(() {
+                      _selectedDir = null;
+                      _selectedSetup = null;
+                      _selectedEmo = null;
+                      _selectedLossReason = null;
+                    });
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Trade logged to journal!'), duration: Duration(seconds: 1)),
+                    );
                   },
                   style: ElevatedButton.styleFrom(backgroundColor: C.gold, foregroundColor: Colors.black, minimumSize: const Size(double.infinity, 45), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
                   child: const Text('LOG TRADE', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -224,9 +269,12 @@ class _JournalTabState extends State<JournalTab> {
               const SizedBox(height: 5),
               Wrap(
                 spacing: 5,
+                runSpacing: 4,
                 children: [
                   if (t.direction != null) _buildBadge(t.direction!, t.direction == 'BUY' ? C.green : C.red),
                   if (t.setup != null) _buildBadge(t.setup!, C.blue),
+                  if (t.session != null) _buildBadge(t.session!, C.purple),
+                  if (t.lossReason != null) _buildBadge(t.lossReason!, C.red),
                   if (t.emotion != null) Text(TradingContent.emotions.firstWhere((e) => e['id'] == t.emotion, orElse: () => {'icon': ''})['icon'] ?? '', style: const TextStyle(fontSize: 13)),
                   if (t.isAdjustment) _buildBadge('ADJ', C.purple),
                 ],
@@ -252,7 +300,7 @@ class _JournalTabState extends State<JournalTab> {
   Widget _buildBadge(String text, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(color: color.withOpacity(0.15), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
       child: Text(text, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: color, letterSpacing: 0.5)),
     );
   }

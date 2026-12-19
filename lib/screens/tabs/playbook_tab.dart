@@ -75,7 +75,7 @@ class _PlaybookTabState extends State<PlaybookTab> {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               color: all ? const Color(0x2622C55E) : (checked == 0 ? C.card : const Color(0x26EF4444)),
-              border: Border.all(color: (all ? C.green : (checked == 0 ? C.border : C.red)).withOpacity(0.3)),
+              border: Border.all(color: (all ? C.green : (checked == 0 ? C.border : C.red)).withValues(alpha: 0.3)),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -201,7 +201,7 @@ class _PlaybookTabState extends State<PlaybookTab> {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-            decoration: BoxDecoration(color: color.withOpacity(0.12), border: Border(bottom: BorderSide(color: color.withOpacity(0.25)))),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), border: Border(bottom: BorderSide(color: color.withValues(alpha: 0.25)))),
             child: TradingLabel(group['category'], color: color),
           ),
           ...group['items'].map((item) {
@@ -221,7 +221,7 @@ class _PlaybookTabState extends State<PlaybookTab> {
                     Container(
                       width: 20,
                       height: 20,
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(5), border: Border.all(color: done ? color : C.border, width: 2), color: done ? color.withOpacity(0.2) : Colors.transparent),
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(5), border: Border.all(color: done ? color : C.border, width: 2), color: done ? color.withValues(alpha: 0.2) : Colors.transparent),
                       alignment: Alignment.center,
                       child: done ? Icon(Icons.check, size: 12, color: color) : null,
                     ),
@@ -248,7 +248,7 @@ class _PlaybookTabState extends State<PlaybookTab> {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-            decoration: BoxDecoration(color: color.withOpacity(0.12), border: Border(bottom: BorderSide(color: color.withOpacity(0.25)))),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.12), border: Border(bottom: BorderSide(color: color.withValues(alpha: 0.25)))),
             child: TradingLabel(group['category'], color: color),
           ),
           ...group['rules'].map((rule) {
@@ -265,7 +265,7 @@ class _PlaybookTabState extends State<PlaybookTab> {
                     Container(
                       width: 20,
                       height: 20,
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(5), border: Border.all(color: done ? color : C.border, width: 2), color: done ? color.withOpacity(0.2) : Colors.transparent),
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(5), border: Border.all(color: done ? color : C.border, width: 2), color: done ? color.withValues(alpha: 0.2) : Colors.transparent),
                       alignment: Alignment.center,
                       child: done ? Icon(Icons.check, size: 12, color: color) : null,
                     ),

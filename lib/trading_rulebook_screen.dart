@@ -39,6 +39,27 @@ class _TradingRulebookScreenState extends State<TradingRulebookScreen>
   DateTime? _cachedKillSwitchTriggerTime;
   Timer? _lockoutTimer;
 
+  // Real-Time Cooling Off Timer
+  DateTime? _coolingOffEndTime;
+  Timer? _coolingOffTimer;
+
+  bool get _isCoolingOffActive => _coolingOffEndTime != null && DateTime.now().isBefore(_coolingOffEndTime!);
+  Duration get _coolingOffRemaining {
+    if (_coolingOffEndTime == null) return Duration.zero;
+    final diff = _coolingOffEndTime!.difference(DateTime.now());
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  void _startCoolingOffTimer() {
+    _coolingOffTimer?.cancel();
+    _coolingOffTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!_isCoolingOffActive) {
+        timer.cancel();
+      }
+      if (mounted) setState(() {});
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -49,18 +70,6 @@ class _TradingRulebookScreenState extends State<TradingRulebookScreen>
   }
 
   Future<void> _loadInitialData() async {
-    final settingsData = await _firebaseService.getSettings();
-    if (settingsData != null && mounted) {
-      setState(() {
-        if (settingsData['account'] != null) {
-          account = AccountSettings.fromMap(settingsData['account']);
-        }
-        if (settingsData['limits'] != null) {
-          limits = TradingLimits.fromMap(settingsData['limits']);
-        }
-      });
-    }
-
     _tradesSubscription = _firebaseService.streamTrades().listen((newTrades) {
       if (mounted) {
         setState(() {
@@ -78,6 +87,19 @@ class _TradingRulebookScreenState extends State<TradingRulebookScreen>
         });
       }
     });
+
+    final settingsData = await _firebaseService.getSettings();
+    if (settingsData != null && mounted) {
+      setState(() {
+        if (settingsData['account'] != null) {
+          account = AccountSettings.fromMap(settingsData['account']);
+        }
+        if (settingsData['limits'] != null) {
+          limits = TradingLimits.fromMap(settingsData['limits']);
+        }
+        _recalculateBalance();
+      });
+    }
   }
 
   @override
@@ -85,29 +107,53 @@ class _TradingRulebookScreenState extends State<TradingRulebookScreen>
     _tradesSubscription?.cancel();
     _checklistSubscription?.cancel();
     _lockoutTimer?.cancel();
+    _coolingOffTimer?.cancel();
     _tabController.dispose();
     super.dispose();
   }
 
   // --- LOGIC ---
 
-  void _addTrade(double pnl, {String? dir, String? setup, String? emo, String? notes, String? lots, bool isAdj = false}) {
+  void _addTrade(
+    double pnl, {
+    String? dir,
+    String? setup,
+    String? emo,
+    String? notes,
+    String? lots,
+    String? lossReason,
+    double? entryPrice,
+    bool isAdj = false,
+  }) {
     if (_isKillSwitchActive && !isAdj) return;
 
+    final now = DateTime.now();
+    final autoSession = TradingContent.getSessionForTime(now);
+
     final newTrade = Trade(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: now.millisecondsSinceEpoch.toString(),
       pnl: pnl,
       balance: currentBalance + pnl,
-      timestamp: DateTime.now(),
+      timestamp: now,
       direction: dir,
       setup: setup,
       emotion: emo,
       notes: notes,
       lots: lots,
+      lossReason: lossReason,
+      session: autoSession,
+      entryPrice: entryPrice,
       isAdjustment: isAdj,
     );
     
     _firebaseService.saveTrade(newTrade);
+
+    if (pnl < 0 && !isAdj) {
+      setState(() {
+        _coolingOffEndTime = DateTime.now().add(const Duration(minutes: 3));
+      });
+      _startCoolingOffTimer();
+    }
   }
 
   void _deleteTrade(String id) {
@@ -133,7 +179,7 @@ class _TradingRulebookScreenState extends State<TradingRulebookScreen>
   }
 
   void _updateKillSwitchCache() {
-    // Group trades by day to find the 2nd loss of any day
+    // Group trades by day to find loss triggers (every 2nd loss on a day)
     Map<String, List<Trade>> tradesByDay = {};
     for (var t in trades) {
       if (t.isAdjustment || t.pnl >= 0) continue;
@@ -145,9 +191,12 @@ class _TradingRulebookScreenState extends State<TradingRulebookScreen>
     tradesByDay.forEach((day, dayTrades) {
       if (dayTrades.length >= 2) {
         dayTrades.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-        DateTime triggerTime = dayTrades[1].timestamp;
-        if (latestTrigger == null || triggerTime.isAfter(latestTrigger!)) {
-          latestTrigger = triggerTime;
+        // Evaluate every 2nd loss (index 1, 3, 5...) as a potential lockout trigger
+        for (int i = 1; i < dayTrades.length; i += 2) {
+          DateTime triggerTime = dayTrades[i].timestamp;
+          if (latestTrigger == null || triggerTime.isAfter(latestTrigger!)) {
+            latestTrigger = triggerTime;
+          }
         }
       }
     });
@@ -207,6 +256,8 @@ class _TradingRulebookScreenState extends State<TradingRulebookScreen>
                     currentBalance: currentBalance,
                     trades: trades,
                     isKillSwitchActive: _isKillSwitchActive,
+                    isCoolingOffActive: _isCoolingOffActive,
+                    coolingOffRemaining: _coolingOffRemaining,
                     onAddTrade: _addTrade,
                   ),
                   JournalTab(
@@ -254,7 +305,7 @@ class _TradingRulebookScreenState extends State<TradingRulebookScreen>
   Widget _buildHeader() {
     final toRecover = math.max(0.0, account.targetBalance - currentBalance);
     final range = account.targetBalance - account.initialBalance;
-    final progress = range == 0 ? 0.0 : ((currentBalance - account.initialBalance) / range).clamp(0.0, 1.0);
+    final progress = range <= 0 ? 0.0 : ((currentBalance - account.initialBalance) / range).clamp(0.0, 1.0);
     
     final zone = _getZoneInfo(currentBalance);
 
@@ -291,7 +342,7 @@ class _TradingRulebookScreenState extends State<TradingRulebookScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: zone['color'].withOpacity(0.15),
+                  color: zone['color'].withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(

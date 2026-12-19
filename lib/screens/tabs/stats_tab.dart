@@ -180,7 +180,11 @@ class StatsTab extends StatelessWidget {
           const SizedBox(height: 10),
           _buildPerformanceGroup('SETUP PERFORMANCE', journalTrades, (t) => t.setup),
           const SizedBox(height: 10),
+          _buildPerformanceGroup('SESSION PERFORMANCE', journalTrades, (t) => t.session),
+          const SizedBox(height: 10),
           _buildPerformanceGroup('EMOTION PERFORMANCE', journalTrades, (t) => t.emotion),
+          const SizedBox(height: 10),
+          _buildPerformanceGroup('PRIMARY LOSS CAUSES', journalTrades.where((t) => t.pnl < 0).toList(), (t) => t.lossReason),
           const SizedBox(height: 10),
           TradingCard(
             child: Column(
@@ -193,8 +197,20 @@ class StatsTab extends StatelessWidget {
                 _buildPerfRow('Target Balance', '\$${account.targetBalance.toStringAsFixed(2)}', valColor: C.green),
                 _buildPerfRow('Recovered Amount', '+\$${(math.max(0.0, currentBalance - account.initialBalance)).toStringAsFixed(2)}', valColor: C.green),
                 _buildPerfRow('Remaining to Target', '\$${(math.max(0.0, account.targetBalance - currentBalance)).toStringAsFixed(2)}', valColor: C.red),
-                _buildPerfRow('Recovery Progress', '${((currentBalance - account.initialBalance) / (account.targetBalance - account.initialBalance) * 100).clamp(0.0, 100.0).toStringAsFixed(1)}%', valColor: C.gold),
-                _buildPerfRow('Days to Target (est.)', currentBalance >= account.targetBalance ? 'Done ✓' : '~${(math.max(0.0, account.targetBalance - currentBalance) / limits.profitTarget).ceil()} days', valColor: C.gold),
+                _buildPerfRow(
+                  'Recovery Progress',
+                  '${(account.targetBalance - account.initialBalance <= 0 ? 0.0 : ((currentBalance - account.initialBalance) / (account.targetBalance - account.initialBalance) * 100)).clamp(0.0, 100.0).toStringAsFixed(1)}%',
+                  valColor: C.gold,
+                ),
+                _buildPerfRow(
+                  'Days to Target (est.)',
+                  currentBalance >= account.targetBalance
+                      ? 'Done ✓'
+                      : (limits.profitTarget <= 0
+                          ? 'N/A'
+                          : '~${(math.max(0.0, account.targetBalance - currentBalance) / limits.profitTarget).ceil()} days'),
+                  valColor: C.gold,
+                ),
               ],
             ),
           ),

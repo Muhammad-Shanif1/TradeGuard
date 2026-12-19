@@ -6,28 +6,44 @@ class FirebaseService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  String? get _uid => _auth.currentUser?.uid;
+  FirebaseService() {
+    // Enable offline persistence so trades and settings are accessible offline
+    _db.settings = const Settings(
+      persistenceEnabled: true,
+      cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+    );
+  }
+
+  String? get _uid => _auth.currentUser?.uid ?? 'guest_trader';
 
   // --- TRADES ---
 
   Future<void> saveTrade(Trade trade) async {
     if (_uid == null) return;
-    await _db
-        .collection('users')
-        .doc(_uid)
-        .collection('trades')
-        .doc(trade.id)
-        .set(trade.toMap());
+    try {
+      await _db
+          .collection('users')
+          .doc(_uid)
+          .collection('trades')
+          .doc(trade.id)
+          .set(trade.toMap());
+    } catch (e) {
+      // Handle error gracefully or rely on offline persistence cache
+    }
   }
 
   Future<void> deleteTrade(String id) async {
     if (_uid == null) return;
-    await _db
-        .collection('users')
-        .doc(_uid)
-        .collection('trades')
-        .doc(id)
-        .delete();
+    try {
+      await _db
+          .collection('users')
+          .doc(_uid)
+          .collection('trades')
+          .doc(id)
+          .delete();
+    } catch (e) {
+      // Handle delete failure
+    }
   }
 
   Stream<List<Trade>> streamTrades() {
@@ -46,16 +62,24 @@ class FirebaseService {
 
   Future<void> saveSettings(AccountSettings settings, TradingLimits limits) async {
     if (_uid == null) return;
-    await _db.collection('users').doc(_uid).set({
-      'account': settings.toMap(),
-      'limits': limits.toMap(),
-    }, SetOptions(merge: true));
+    try {
+      await _db.collection('users').doc(_uid).set({
+        'account': settings.toMap(),
+        'limits': limits.toMap(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      // Handle settings save failure
+    }
   }
 
   Future<Map<String, dynamic>?> getSettings() async {
     if (_uid == null) return null;
-    final doc = await _db.collection('users').doc(_uid).get();
-    return doc.data();
+    try {
+      final doc = await _db.collection('users').doc(_uid).get();
+      return doc.data();
+    } catch (e) {
+      return null;
+    }
   }
 
   // --- CHECKLIST ---

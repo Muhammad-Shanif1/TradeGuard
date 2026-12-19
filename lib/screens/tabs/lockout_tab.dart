@@ -58,7 +58,7 @@ class LockoutTab extends StatelessWidget {
               decoration: BoxDecoration(
                 color: C.deep,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: C.red.withOpacity(0.3)),
+                border: Border.all(color: C.red.withValues(alpha: 0.3)),
               ),
               child: Column(
                 children: [
@@ -82,7 +82,7 @@ class LockoutTab extends StatelessWidget {
               decoration: BoxDecoration(
                 color: C.deep,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: C.green.withOpacity(0.3)),
+                border: Border.all(color: C.green.withValues(alpha: 0.3)),
               ),
               child: const Column(
                 children: [

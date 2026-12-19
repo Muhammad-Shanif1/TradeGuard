@@ -36,6 +36,10 @@ class _RiskTabState extends State<RiskTab> {
   final TextEditingController _acBreachController = TextEditingController();
   final TextEditingController _acSetBalController = TextEditingController();
 
+  // Breakeven & Target Calculator
+  final TextEditingController _beEntryController = TextEditingController(text: '2650.00');
+  String _beDir = 'BUY';
+
   double? _calcLots;
   double? _calcActualRisk;
 
@@ -55,6 +59,7 @@ class _RiskTabState extends State<RiskTab> {
     _acTargetController.dispose();
     _acBreachController.dispose();
     _acSetBalController.dispose();
+    _beEntryController.dispose();
     super.dispose();
   }
 
@@ -99,9 +104,9 @@ class _RiskTabState extends State<RiskTab> {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: zone['color'].withOpacity(0.1),
+                    color: zone['color'].withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(9),
-                    border: Border.all(color: zone['color'].withOpacity(0.3)),
+                    border: Border.all(color: zone['color'].withValues(alpha: 0.3)),
                   ),
                   child: Text(zone['lbl'], style: TextStyle(fontSize: 12, color: zone['color'], fontWeight: FontWeight.w600)),
                 ),
@@ -110,7 +115,7 @@ class _RiskTabState extends State<RiskTab> {
           ),
           const SizedBox(height: 10),
           TradingCard(
-            borderColor: C.gold.withOpacity(0.3),
+            borderColor: C.gold.withValues(alpha: 0.3),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -128,10 +133,28 @@ class _RiskTabState extends State<RiskTab> {
                 const SizedBox(height: 12),
                 ElevatedButton(
                   onPressed: () {
+                    final init = double.tryParse(_acInitController.text.trim());
+                    final target = double.tryParse(_acTargetController.text.trim());
+                    final breach = double.tryParse(_acBreachController.text.trim());
+
+                    if (init == null || target == null || breach == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Please enter valid numeric values for account balances'), backgroundColor: C.red),
+                      );
+                      return;
+                    }
+
+                    if (target <= breach) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Target balance must be greater than breach balance'), backgroundColor: C.red),
+                      );
+                      return;
+                    }
+
                     final newAccount = AccountSettings(
-                      initialBalance: double.tryParse(_acInitController.text) ?? widget.account.initialBalance,
-                      targetBalance: double.tryParse(_acTargetController.text) ?? widget.account.targetBalance,
-                      breachBalance: double.tryParse(_acBreachController.text) ?? widget.account.breachBalance,
+                      initialBalance: init,
+                      targetBalance: target,
+                      breachBalance: breach,
                     );
                     widget.onSaveSettings(newAccount, widget.limits);
                     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Account settings synced to cloud!')));
@@ -148,11 +171,16 @@ class _RiskTabState extends State<RiskTab> {
                     const SizedBox(width: 7),
                     ElevatedButton(
                       onPressed: () {
-                        final val = double.tryParse(_acSetBalController.text);
+                        final val = double.tryParse(_acSetBalController.text.trim());
                         if (val != null) {
                           final diff = val - widget.currentBalance;
                           widget.onAddAdjustment(diff, notes: 'Manual balance adjustment to \$${val.toStringAsFixed(2)}');
                           _acSetBalController.clear();
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Balance adjusted to \$${val.toStringAsFixed(2)}')));
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Please enter a valid balance override number'), backgroundColor: C.red),
+                          );
                         }
                       },
                       style: ElevatedButton.styleFrom(backgroundColor: C.gold, foregroundColor: Colors.black, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
@@ -206,13 +234,17 @@ class _RiskTabState extends State<RiskTab> {
                 const SizedBox(height: 10),
                 OutlinedButton(
                   onPressed: () {
-                    final r = double.tryParse(_calcRiskController.text);
-                    final s = double.tryParse(_calcStopController.text);
-                    if (r != null && s != null && s > 0) {
+                    final r = double.tryParse(_calcRiskController.text.trim());
+                    final s = double.tryParse(_calcStopController.text.trim());
+                    if (r != null && s != null && r > 0 && s > 0) {
                       setState(() {
                         _calcLots = math.max(0.01, (r / (s * 100) * 100).round() / 100);
                         _calcActualRisk = _calcLots! * s * 100;
                       });
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Please enter valid positive numbers for risk amount and stop loss points'), backgroundColor: C.red),
+                      );
                     }
                   },
                   style: OutlinedButton.styleFrom(foregroundColor: C.sub, side: const BorderSide(color: C.border), minimumSize: const Size(double.infinity, 45), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9))),
@@ -224,7 +256,7 @@ class _RiskTabState extends State<RiskTab> {
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(colors: [C.gold2, Colors.transparent]),
-                      border: Border.all(color: C.gold.withOpacity(0.3)),
+                      border: Border.all(color: C.gold.withValues(alpha: 0.3)),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Column(
@@ -248,11 +280,79 @@ class _RiskTabState extends State<RiskTab> {
             ),
           ),
           const SizedBox(height: 10),
+          // 🎯 XAU/USD Breakeven & Target Price Calculator
+          TradingCard(
+            borderColor: C.green.withValues(alpha: 0.3),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const TradingLabel('BREAKEVEN & TARGET CALCULATOR (XAU/USD)', color: C.green),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ToggleRow(
+                        items: const [
+                          {'id': 'BUY', 'label': '▲ BUY', 'activeColor': C.green, 'activeBgColor': Color(0x2622C55E)},
+                          {'id': 'SELL', 'label': '▼ SELL', 'activeColor': C.red, 'activeBgColor': Color(0x26EF4444)},
+                        ],
+                        selectedId: _beDir,
+                        onSelected: (val) => setState(() => _beDir = val),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const TradingLabel('ENTRY PRICE', fontSize: 8),
+                          const SizedBox(height: 4),
+                          TextField(
+                            controller: _beEntryController,
+                            onChanged: (_) => setState(() {}),
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                            decoration: _inputDeco('2650.00'),
+                            keyboardType: TextInputType.number,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Builder(builder: (context) {
+                  final entry = double.tryParse(_beEntryController.text) ?? 2650.00;
+                  final isBuy = _beDir == 'BUY';
+                  final sl = isBuy ? entry - 2.00 : entry + 2.00;
+                  final be = isBuy ? entry + 0.20 : entry - 0.20;
+                  final tp1 = isBuy ? entry + 1.00 : entry - 1.00;
+                  final tp2 = isBuy ? entry + 3.00 : entry - 3.00;
+
+                  return Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: C.deep, borderRadius: BorderRadius.circular(10), border: Border.all(color: C.border)),
+                    child: Column(
+                      children: [
+                        _buildCalcRow('🚫 Stop Loss (-\$20)', '\$${sl.toStringAsFixed(2)}', C.red),
+                        const Divider(color: C.border, height: 12),
+                        _buildCalcRow('🛡️ Breakeven (Spread Buffer)', '\$${be.toStringAsFixed(2)}', C.gold),
+                        const Divider(color: C.border, height: 12),
+                        _buildCalcRow('🎯 Partial Target (+\$10)', '\$${tp1.toStringAsFixed(2)}', C.green),
+                        const Divider(color: C.border, height: 12),
+                        _buildCalcRow('🚀 Full Target (+\$30)', '\$${tp2.toStringAsFixed(2)}', C.green),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
           TradingCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const TradingLabel('TODAY\'S RISK TRACKER'),
+                const TradingLabel('TODAY\'S RISK & HIGH-WATER MARK GUARD'),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -284,6 +384,16 @@ class _RiskTabState extends State<RiskTab> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildCalcRow(String label, String value, Color color) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 12, color: C.sub)),
+        Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: color)),
+      ],
     );
   }
 
